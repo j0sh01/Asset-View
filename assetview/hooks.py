@@ -44,7 +44,10 @@ app_license = "mit"
 
 # include js in doctype views
 # doctype_js = {"doctype" : "public/js/doctype.js"}
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
+doctype_list_js = {
+    "Custom Field": "csf_tz/custom_field.js",
+    "Property Setter": "csf_tz/property_setter.js",
+}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
 
@@ -83,8 +86,15 @@ app_license = "mit"
 # ------------
 
 # before_install = "assetview.install.before_install"
-# after_install = "assetview.install.after_install"
+after_install = [
+    "assetview.utils.create_custom_fields.execute",
+    "assetview.utils.create_property_setter.execute",
+]
 
+after_migrate = [
+    "assetview.utils.create_custom_fields.execute",
+    "assetview.utils.create_property_setter.execute",
+]
 # Uninstallation
 # ------------
 
