@@ -533,21 +533,55 @@ def get_dashboard_data(user_location=None):
         if user_location:
             asset_filters['location'] = user_location
         
-        # Count assets by status
+        # Count total assets (with optional location filter)
         total_assets = frappe.db.count('Asset', asset_filters)
         
-        status_filters = asset_filters.copy()
-        status_filters['status'] = 'Available'
-        available = frappe.db.count('Asset', status_filters)
+        # Count assets by tooltrack_status
+        available = frappe.db.count('Asset', {
+            **asset_filters,
+            'tooltrack_status': 'Available'
+        })
         
-        status_filters['status'] = 'Loaned'
-        loaned = frappe.db.count('Asset', status_filters)
+        loaned = frappe.db.count('Asset', {
+            **asset_filters,
+            'tooltrack_status': 'Loaned'
+        })
         
         today = frappe.utils.today()
         due_today = 0  # Simplified, since no due date tracking
         
-        # Upcoming maintenance disabled (fields don't exist in Asset)
+        # Upcoming maintenance: look at depreciation schedules
         upcoming_maintenance = []
+        try:
+            # Get schedules within next 10 days
+            next_10_days = frappe.utils.add_days(today, 10)
+            schedules = frappe.get_all(
+                'Depreciation Schedule',
+                filters={
+                    'schedule_date': ['between', [today, next_10_days]]
+                },
+                fields=['parent', 'schedule_date', 'depreciation_amount'],
+                order_by='schedule_date asc',
+                limit=5
+            )
+            
+            # Enhance with asset info
+            for s in schedules:
+                asset_info = frappe.db.get_value(
+                    'Asset Depreciation Schedule',
+                    s.parent,
+                    ['asset', 'company'],
+                    as_dict=True
+                )
+                if asset_info:
+                    upcoming_maintenance.append({
+                        'asset': asset_info['asset'],
+                        'company': asset_info['company'],
+                        'schedule_date': s.schedule_date,
+                        'depreciation_amount': s.depreciation_amount
+                    })
+        except Exception as e:
+            frappe.log_error(f"Upcoming maintenance error: {str(e)}")
         
         # Get recent asset movements for activity feed
         recent_movements = frappe.get_all(
@@ -871,13 +905,14 @@ def create_asset_repair(asset, failure_date, error_description, repair_cost=None
 # ============================================================================
 
 @frappe.whitelist()
-def create_asset_movement(asset, purpose, transaction_date, company, source_location=None, target_location=None):
+def create_asset_movement(asset, purpose, transaction_date, company, due_date=None, source_location=None, target_location=None):
     """Create an asset movement"""
     try:
         movement = frappe.get_doc({
             'doctype': 'Asset Movement',
             'purpose': purpose,  # Transfer, Receipt, or Issue
             'transaction_date': transaction_date,
+            'tooltrack_due_date': due_date or transaction_date,
             'company': company
         })
 
